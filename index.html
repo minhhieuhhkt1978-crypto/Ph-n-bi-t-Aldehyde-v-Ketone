@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mô phỏng Thí nghiệm Nhận biết Carbonyl</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Tối ưu hóa cho di động: Ngăn chặn cuộn trang khi đang kéo thả nếu cần */
+        body {
+            touch-action: manipulation;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .test-tube {
+            width: 45px;
+            height: 130px;
+            border: 3px solid #cbd5e1;
+            border-bottom-left-radius: 22px;
+            border-bottom-right-radius: 22px;
+            position: relative;
+            overflow: hidden;
+            background: rgba(255, 255, 255, 0.2);
+            transition: all 0.5s ease;
+        }
+
+        .liquid {
+            position: absolute;
+            bottom: 0; left: 0; right: 0;
+            height: 0%;
+            transition: all 0.8s ease;
+            background-color: rgba(226, 232, 240, 0.6);
+        }
+
+        .precipitate {
+            position: absolute;
+            bottom: 0; left: 0; right: 0;
+            height: 15%;
+            background-color: #fde047;
+            opacity: 0;
+            transition: opacity 1s ease 0.5s;
+            filter: blur(1px);
+        }
+
+        .draggable {
+            cursor: grab;
+            user-select: none;
+            touch-action: none; /* Quan trọng cho di động */
+        }
+
+        .draggable:active { cursor: grabbing; scale: 0.98; }
+
+        .drop-zone {
+            min-height: 80px;
+            transition: all 0.2s ease;
+        }
+
+        .drop-zone.drag-over { 
+            background-color: #e0e7ff; 
+            border-color: #4f46e5;
+            transform: scale(1.01);
+        }
+
+        .wrong-drop {
+            background-color: #fee2e2 !important;
+            border-color: #ef4444 !important;
+            animation: shake 0.4s;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+
+        .score-badge {
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .score-up { transform: scale(1.3); color: #10b981; }
+
+        /* Tinh chỉnh cho màn hình rất nhỏ */
+        @media (max-width: 380px) {
+            .text-xs-mobile { font-size: 0.65rem; }
+            .p-mobile { padding: 0.5rem; }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen font-sans text-slate-900 select-none">
+
+    <div class="max-w-7xl mx-auto bg-white min-h-screen lg:min-h-0 lg:my-4 lg:rounded-2xl shadow-2xl overflow-hidden border border-slate-200">
+        
+        <!-- Header & Score (Sticky on mobile) -->
+        <div class="bg-indigo-800 p-4 md:p-6 text-white sticky top-0 z-50 flex flex-row justify-between items-center shadow-lg">
+            <div>
+                <h1 class="text-lg md:text-2xl font-bold uppercase leading-tight">Nhận Biết Carbonyl</h1>
+                <p class="opacity-70 text-[10px] md:text-xs italic hidden md:block text-emerald-300">Quan sát(+3) → Suy luận(+3) → Kết luận(+4)</p>
+            </div>
+            <div class="bg-white/20 px-4 py-1 md:px-6 md:py-2 rounded-full border border-white/30 backdrop-blur-sm">
+                <span id="totalScore" class="text-2xl md:text-3xl font-black score-badge inline-block">0</span>
+                <span class="text-sm font-bold opacity-80">/30đ</span>
+            </div>
+        </div>
+
+        <!-- Student Info -->
+        <div class="bg-slate-50 p-3 md:p-4 border-b border-slate-200 grid grid-cols-2 gap-3">
+            <input type="text" placeholder="Họ tên HS..." class="bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500 shadow-sm">
+            <input type="text" placeholder="Lớp..." class="bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500 shadow-sm">
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12">
+            
+            <!-- Lab Area (Top on Mobile) -->
+            <div class="lg:col-span-4 p-4 md:p-6 border-b lg:border-b-0 lg:border-r border-slate-100 bg-slate-50/30">
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-4">
+                    <div class="grid grid-cols-3 gap-2 mb-3">
+                        <button onclick="selectSample('A')" id="btnA" class="sample-btn py-2 text-[11px] rounded-lg border-2 font-black transition-all bg-white border-slate-200">MẪU A</button>
+                        <button onclick="selectSample('B')" id="btnB" class="sample-btn py-2 text-[11px] rounded-lg border-2 font-black transition-all bg-white border-slate-200">MẪU B</button>
+                        <button onclick="selectSample('C')" id="btnC" class="sample-btn py-2 text-[11px] rounded-lg border-2 font-black transition-all bg-white border-slate-200">MẪU C</button>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="addReagent('bromine')" class="flex-1 py-3 text-[10px] rounded-lg bg-orange-500 text-white font-black hover:bg-orange-600 shadow-md active:translate-y-0.5 transition-all">THỬ Br₂</button>
+                        <button onclick="addReagent('iodoform')" class="flex-1 py-3 text-[10px] rounded-lg bg-yellow-500 text-white font-black hover:bg-yellow-600 shadow-md active:translate-y-0.5 transition-all">THỬ I₂/NaOH</button>
+                    </div>
+                </div>
+
+                <div class="flex flex-row lg:flex-col items-center justify-center p-4 bg-white rounded-xl shadow-sm border border-slate-200 min-h-[160px] gap-6">
+                    <div class="test-tube shadow-inner">
+                        <div id="liquidContent" class="liquid"></div>
+                        <div id="precipitateContent" class="precipitate"></div>
+                    </div>
+                    <div class="flex flex-col items-center lg:items-center text-center">
+                        <span id="labelTube" class="font-black text-slate-300 text-sm uppercase tracking-widest mb-2">Chưa chọn mẫu</span>
+                        <div id="observationNote" class="text-sm font-bold text-indigo-600 leading-tight max-w-[150px] lg:max-w-none"></div>
+                    </div>
+                </div>
+                <button onclick="resetLab()" class="mt-3 w-full py-2 text-[10px] font-bold text-slate-400 hover:text-red-500 uppercase tracking-widest">Làm sạch dụng cụ</button>
+            </div>
+
+            <!-- Report Area (Bottom on Mobile) -->
+            <div class="lg:col-span-8 p-4 md:p-6 space-y-4 bg-white">
+                
+                <!-- Drop Zones (Vertical on Mobile) -->
+                <div class="space-y-3">
+                    <!-- Zone A -->
+                    <div class="flex flex-col gap-1">
+                        <div class="text-[10px] font-black text-slate-400 uppercase ml-1">Mẫu thử A:</div>
+                        <div id="drop-A" ondrop="drop(event)" ondragover="allowDrop(event)" ondragleave="dragLeave(event)" class="drop-zone border-2 border-dashed border-slate-200 rounded-xl p-2 flex flex-wrap gap-2 items-center bg-slate-50 shadow-inner relative min-h-[70px]">
+                            <div class="placeholder-text absolute inset-0 flex items-center justify-center text-slate-300 pointer-events-none text-[9px] text-center px-4 uppercase">Kéo hiện tượng, suy luận & kết luận vào đây</div>
+                        </div>
+                    </div>
+                    <!-- Zone B -->
+                    <div class="flex flex-col gap-1">
+                        <div class="text-[10px] font-black text-slate-400 uppercase ml-1">Mẫu thử B:</div>
+                        <div id="drop-B" ondrop="drop(event)" ondragover="allowDrop(event)" ondragleave="dragLeave(event)" class="drop-zone border-2 border-dashed border-slate-200 rounded-xl p-2 flex flex-wrap gap-2 items-center bg-slate-50 shadow-inner relative min-h-[70px]">
+                        </div>
+                    </div>
+                    <!-- Zone C -->
+                    <div class="flex flex-col gap-1">
+                        <div class="text-[10px] font-black text-slate-400 uppercase ml-1">Mẫu thử C:</div>
+                        <div id="drop-C" ondrop="drop(event)" ondragover="allowDrop(event)" ondragleave="dragLeave(event)" class="drop-zone border-2 border-dashed border-slate-200 rounded-xl p-2 flex flex-wrap gap-2 items-center bg-slate-50 shadow-inner relative min-h-[70px]">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Equation Pool (Scrollable on Mobile) -->
+                <div class="pt-4 border-t border-slate-100 overflow-x-hidden">
+                    <div class="space-y-4">
+                        <!-- Tầng 1 -->
+                        <div>
+                            <p class="text-[9px] font-black text-indigo-500 mb-2 uppercase tracking-widest border-l-2 border-indigo-500 pl-2">Quan sát hiện tượng (+3đ)</p>
+                            <div class="flex flex-wrap gap-2">
+                                <div id="obs-1" draggable="true" ondragstart="drag(event)" class="draggable px-3 py-2 bg-white border border-slate-200 rounded-lg shadow-sm text-[11px] font-bold hover:border-indigo-400 active:bg-indigo-50">Mất màu Br₂ & Kết tủa vàng Iodoform</div>
+                                <div id="obs-2" draggable="true" ondragstart="drag(event)" class="draggable px-3 py-2 bg-white border border-slate-200 rounded-lg shadow-sm text-[11px] font-bold hover:border-indigo-400 active:bg-indigo-50">Mất màu Br₂ & KHÔNG kết tủa Iodoform</div>
+                                <div id="obs-3" draggable="true" ondragstart="drag(event)" class="draggable px-3 py-2 bg-white border border-slate-200 rounded-lg shadow-sm text-[11px] font-bold hover:border-indigo-400 active:bg-indigo-50">KHÔNG hiện tượng với cả hai thuốc thử</div>
+                            </div>
+                        </div>
+                        <!-- Tầng 2 -->
+                        <div>
+                            <p class="text-[9px] font-black text-emerald-500 mb-2 uppercase tracking-widest border-l-2 border-emerald-500 pl-2">Suy luận trung gian (+3đ)</p>
+                            <div class="flex flex-wrap gap-2">
+                                <div id="inf-1" draggable="true" ondragstart="drag(event)" class="draggable px-3 py-2 bg-white border border-slate-200 rounded-lg shadow-sm text-[11px] font-bold italic text-emerald-700 hover:border-emerald-400">Là Aldehyde & Có nhóm methyl ketone (CH₃-CO-)</div>
+                                <div id="inf-2" draggable="true" ondragstart="drag(event)" class="draggable px-3 py-2 bg-white border border-slate-200 rounded-lg shadow-sm text-[11px] font-bold italic text-emerald-700 hover:border-emerald-400">Là Aldehyde & KHÔNG có nhóm methyl ketone</div>
+                                <div id="inf-3" draggable="true" ondragstart="drag(event)" class="draggable px-3 py-2 bg-white border border-slate-200 rounded-lg shadow-sm text-[11px] font-bold italic text-emerald-700 hover:border-emerald-400">Là Ketone bền & KHÔNG có nhóm methyl ketone</div>
+                            </div>
+                        </div>
+                        <!-- Tầng 3 -->
+                        <div>
+                            <p class="text-[9px] font-black text-rose-500 mb-2 uppercase tracking-widest border-l-2 border-rose-500 pl-2">Kết luận tên chất (+4đ)</p>
+                            <div class="flex flex-wrap gap-2">
+                                <div id="res-1" draggable="true" ondragstart="drag(event)" class="draggable px-5 py-2 bg-indigo-600 text-white border border-indigo-700 rounded-lg shadow-md text-xs font-black tracking-widest">ETHANAL</div>
+                                <div id="res-2" draggable="true" ondragstart="drag(event)" class="draggable px-5 py-2 bg-indigo-600 text-white border border-indigo-700 rounded-lg shadow-md text-xs font-black tracking-widest">PROPANAL</div>
+                                <div id="res-3" draggable="true" ondragstart="drag(event)" class="draggable px-5 py-2 bg-indigo-600 text-white border border-indigo-700 rounded-lg shadow-md text-xs font-black tracking-widest">PENTAN-3-ONE</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="finalMessage" class="hidden fixed inset-x-4 bottom-10 z-[100] text-center p-6 bg-emerald-600 text-white rounded-2xl font-black shadow-2xl animate-bounce border-4 border-white">
+                    🏆 XUẤT SẮC! BẠN ĐẠT ĐIỂM TỐI ĐA 30/30!
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // MAPPING ĐIỂM SỐ
+        const scoringMap = {
+            'drop-A': { 'obs-1': 3, 'inf-1': 3, 'res-1': 4 },
+            'drop-B': { 'obs-2': 3, 'inf-2': 3, 'res-2': 4 },
+            'drop-C': { 'obs-3': 3, 'inf-3': 3, 'res-3': 4 }
+        };
+
+        const samples = {
+            'A': { br: true, io: true },
+            'B': { br: true, io: false },
+            'C': { br: false, io: false }
+        };
+
+        let currentSample = null;
+        let totalScore = 0;
+        let placedIds = new Set();
+
+        function selectSample(id) {
+            resetLabVisuals();
+            currentSample = id;
+            document.querySelectorAll('.sample-btn').forEach(btn => {
+                btn.classList.remove('bg-indigo-600', 'text-white', 'border-indigo-600');
+                btn.classList.add('bg-white', 'text-slate-700', 'border-slate-200');
+            });
+            const activeBtn = document.getElementById('btn' + id);
+            activeBtn.classList.remove('bg-white', 'text-slate-700', 'border-slate-200');
+            activeBtn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-600');
+            
+            document.getElementById('labelTube').innerText = 'MẪU ' + id;
+            document.getElementById('liquidContent').style.height = '40%';
+        }
+
+        function addReagent(type) {
+            if (!currentSample) return;
+            const data = samples[currentSample];
+            const liq = document.getElementById('liquidContent');
+            const pre = document.getElementById('precipitateContent');
+            const obs = document.getElementById('observationNote');
+            
+            pre.style.opacity = '0';
+            if (type === 'bromine') {
+                liq.style.backgroundColor = 'rgba(194, 65, 12, 0.5)';
+                setTimeout(() => {
+                    if (data.br) {
+                        liq.style.backgroundColor = 'rgba(255, 255, 255, 0.9)';
+                        obs.innerText = "Hiện tượng: Nước Bromine bị mất màu.";
+                    } else {
+                        obs.innerText = "Hiện tượng: Không mất màu nước Bromine.";
+                    }
+                }, 600);
+            } else {
+                liq.style.backgroundColor = 'rgba(67, 20, 7, 0.6)';
+                setTimeout(() => {
+                    if (data.io) {
+                        pre.style.opacity = '1';
+                        liq.style.backgroundColor = 'rgba(254, 240, 138, 0.5)';
+                        obs.innerText = "Hiện tượng: Xuất hiện kết tủa vàng.";
+                    } else {
+                        obs.innerText = "Hiện tượng: Dung dịch không đổi màu.";
+                    }
+                }, 600);
+            }
+        }
+
+        // DRAG & DROP LOGIC
+        function allowDrop(ev) { 
+            ev.preventDefault(); 
+            ev.currentTarget.classList.add('drag-over'); 
+        }
+        
+        function dragLeave(ev) { 
+            ev.currentTarget.classList.remove('drag-over'); 
+        }
+        
+        function drag(ev) { 
+            ev.dataTransfer.setData("text", ev.target.id); 
+        }
+
+        function drop(ev) {
+            ev.preventDefault();
+            const zone = ev.currentTarget;
+            zone.classList.remove('drag-over');
+            const id = ev.dataTransfer.getData("text");
+            
+            // Chống trùng lặp trong cùng 1 ô
+            if (placedIds.has(zone.id + '-' + id)) return;
+
+            const scoreValue = scoringMap[zone.id][id];
+            const draggedEl = document.getElementById(id);
+
+            if (scoreValue) {
+                // ĐÚNG: Xử lý cộng điểm và hiển thị
+                updateScore(scoreValue);
+                const clone = draggedEl.cloneNode(true);
+                clone.id = zone.id + '-' + id;
+                clone.classList.remove('draggable', 'shadow-sm', 'px-5', 'px-3');
+                clone.classList.add('border-emerald-500', 'bg-emerald-50', 'text-[10px]', 'p-2', 'leading-tight');
+                clone.setAttribute('draggable', 'false');
+                zone.appendChild(clone);
+                placedIds.add(zone.id + '-' + id);
+                
+                // Ẩn hướng dẫn
+                const placeholder = zone.querySelector('.placeholder-text');
+                if (placeholder) placeholder.style.display = 'none';
+                
+                if (totalScore >= 30) document.getElementById('finalMessage').classList.remove('hidden');
+            } else {
+                // SAI: Trừ điểm theo trọng số yêu cầu
+                let penalty = 0;
+                if (id.startsWith('obs')) penalty = -3;
+                else if (id.startsWith('inf')) penalty = -3;
+                else if (id.startsWith('res')) penalty = -4;
+                
+                updateScore(penalty);
+                zone.classList.add('wrong-drop');
+                setTimeout(() => zone.classList.remove('wrong-drop'), 400);
+            }
+        }
+
+        function updateScore(val) {
+            totalScore = Math.max(0, totalScore + val);
+            const scoreEl = document.getElementById('totalScore');
+            scoreEl.innerText = totalScore;
+            scoreEl.classList.add('score-up');
+            setTimeout(() => scoreEl.classList.remove('score-up'), 300);
+        }
+
+        function resetLabVisuals() {
+            const liq = document.getElementById('liquidContent');
+            const pre = document.getElementById('precipitateContent');
+            liq.style.backgroundColor = 'rgba(226, 232, 240, 0.6)';
+            pre.style.opacity = '0';
+            document.getElementById('observationNote').innerText = "";
+        }
+
+        function resetLab() {
+            currentSample = null;
+            resetLabVisuals();
+            document.getElementById('liquidContent').style.height = '0%';
+            document.getElementById('labelTube').innerText = 'Chưa chọn mẫu';
+            document.querySelectorAll('.sample-btn').forEach(btn => {
+                btn.classList.remove('bg-indigo-600', 'text-white', 'border-indigo-600');
+                btn.classList.add('bg-white', 'text-slate-700', 'border-slate-200');
+            });
+        }
+    </script>
+</body>
+</html>
